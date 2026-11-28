@@ -161,6 +161,24 @@ def find_member(tile: dict, name: str) -> dict:
     return {}
 
 
+WEEKDAY_BG = ("понеделника", "вторника", "срядата", "четвъртъка", "петъка", "съботата", "неделята")
+
+
+def member_date(tile: dict, m: dict, week_end: str) -> str:
+    """Показаният член с по-стара дата от тази, която плочката казва („към петъка“ или „към ДД.ММ“),
+    носи своята (злато по фиксинга от сряда под плочка „към петъка“, ритуалът W48). В седмицата е с
+    деня („към срядата“, без нови цифри под тавана Ж1), по-старо е с датата. Само дневните и
+    седмичните членове: там датата е денят на наблюдението; при месечните снимки (лещите) тя е
+    периодът на данните и свежестта им се мери по ритъма им."""
+    md, ref = (m or {}).get("as_of"), tile.get("as_of_newest")
+    if (m or {}).get("cadence") not in ("daily", "weekly") or not md or not ref or str(md)[:10] >= str(ref)[:10]:
+        return ""
+    d = dt.date.fromisoformat(str(md)[:10])
+    if d > dt.date.fromisoformat(week_end) - dt.timedelta(days=7):
+        return f"към {WEEKDAY_BG[d.weekday()]}"
+    return f"към {ddmm(md)}"
+
+
 def age_text(tile: dict, week_end: str) -> str:
     if tile.get("as_of_newest") == week_end:
         return "данни към петъка"
@@ -176,13 +194,14 @@ def tile_view(t: dict, week_end: str) -> dict:
     s = t.get("strongest") or {}
     m = find_member(t, s.get("name")) or s
     v = {"id": t["id"], "name": t["name"], "state": st, "state_bg": STATE_BG.get(st, st),
-         "member": "", "num": "", "anchor": "", "extra": [], "age": age_text(t, week_end),
+         "member": "", "num": "", "mdate": "", "anchor": "", "extra": [], "age": age_text(t, week_end),
          "source": "", "grey": [], "why_grey": ""}
     if st == "sivo":
         v["why_grey"] = clean(t.get("color_why") or "")
     if s:
         v["member"] = member_name(s.get("name", ""))
         v["source"] = source_name(m.get("source", ""), m.get("series", ""))
+        v["mdate"] = member_date(t, m, week_end)
         if t["id"] == 13:
             v["anchor"] = clean(m.get("why") or s.get("why") or "")
         else:
@@ -277,7 +296,9 @@ def tile_html(v: dict, base: str, week_end: str = "") -> str:
         body.append(f'<p class="greywhy">сиво: {e(v["why_grey"])}</p>')
     if v["member"]:
         body.append(f'<p class="mem">{e(v["member"])}</p>')
-        line = (f'<span class="big">{e(v["num"])}</span> ' if v["num"] else "") + f'<span class="anc">{e(v["anchor"])}</span>'
+        line = ((f'<span class="big">{e(v["num"])}</span> ' if v["num"] else "")
+                + (f'<span class="mdate">({e(v["mdate"])})</span> ' if v["mdate"] else "")
+                + f'<span class="anc">{e(v["anchor"])}</span>')
         body.append(f'<p class="val">{line}</p>')
     body.append(verdict_html(v))
     for x in v["extra"]:
@@ -489,7 +510,8 @@ def render(d: dict, base: str, dr: list) -> tuple[str, list]:
         if v["state"] == "sivo" and v["why_grey"]:
             parts.append(v["why_grey"])
         if v["member"]:
-            parts.append(" ".join(x for x in [v["member"], v["num"]] if x) + (f", {v['anchor']}" if v["anchor"] else ""))
+            mdate = f"({v['mdate']})" if v.get("mdate") else ""
+            parts.append(" ".join(x for x in [v["member"], v["num"], mdate] if x) + (f", {v['anchor']}" if v["anchor"] else ""))
         parts += v["extra"]
         if v["grey"]:
             parts.append("сиви: " + ", ".join(v["grey"]))

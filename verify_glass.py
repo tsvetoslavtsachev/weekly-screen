@@ -136,6 +136,26 @@ def check_numbers(text: str, d, nums, strs, dates, where: str) -> tuple[list, in
 MAX_NUMBERS = 60
 
 
+def member_dates(d: dict, page: str, txt: str) -> list:
+    """Датата на показания член: по-стар от датата на плочката („към петъка“ или „към ДД.ММ“) носи
+    своята („към срядата“ или „към ДД.ММ“) и в текста, и на страницата. Числото е от файла, но без това датата лъже
+    (злато от сряда под „данни към петъка“, ритуалът W48)."""
+    bad = []
+    for t in d.get("tiles", []):
+        s = t.get("strongest") or {}
+        m = bg.find_member(t, s.get("name")) or s
+        need = bg.member_date(t, m, d["week_end"])
+        if not need or not s.get("name"):
+            continue
+        line = next((x for x in txt.splitlines() if re.match(rf"\s*(\d+\. )?{re.escape(t['name'])}:", x)), "")
+        if f"({need})" not in line:
+            bad.append(f"датата: {t['name']}: {s.get('name')} е {need}, а текстът не го казва")
+        art = re.search(rf'<article [^>]*data-tile="{t["id"]}">(.*?)</article>', page, re.S)
+        if not art or f"({need})" not in re.sub(r"<[^>]+>", "", art[1]):
+            bad.append(f"датата: {t['name']}: {s.get('name')} е {need}, а плочката на стъклото не го казва")
+    return bad
+
+
 def verify(week_end: str, out: Path, lights: Path | None) -> int:
     lights = lights or bg.LIGHTS_DIR / f"ilu_lights_{week_end}.json"
     d = json.loads(lights.read_text(encoding="utf-8"))
@@ -171,6 +191,7 @@ def verify(week_end: str, out: Path, lights: Path | None) -> int:
     for w in BANNED:
         if w in allvis.lower():
             bad.append(f"G6: думата „{w}…“ е на страницата")
+    bad += member_dates(d, page, txt)
     lines = [x for x in txt.splitlines() if x.strip()]
     if len(lines) > 20:
         bad.append(f"текстът е {len(lines)} реда, над 20")

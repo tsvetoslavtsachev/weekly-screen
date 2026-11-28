@@ -187,3 +187,65 @@ def test_zh2_published_view_shows_no_door(built):
     n_file, vis_file = _visible_doors(chrome, (out / "index.html").as_uri())
     assert n_http == 13 and vis_http == 0
     assert n_file == 13 and vis_file == 13
+
+
+# ── двойният източник (HYG към LQD, ПРОЛЕТР5; ритуалът W48, 28.11.2026) ──────
+WEEK48 = "2026-11-27"
+RATIO = {"series": "px_hyg_daily/px_lqd_daily",
+         "source": r"C:\Projects\price-archive\archive\px_hyg_daily / C:\Projects\price-archive\archive\px_lqd_daily"}
+
+
+def test_ratio_member_gets_a_street_per_leg():
+    assert bo.member_specs(3, RATIO) == [("arch", "px_hyg_daily"), ("arch", "px_lqd_daily")]
+
+
+@pytest.fixture(scope="module")
+def built48(tmp_path_factory):
+    p = bg.LIGHTS_DIR / f"ilu_lights_{WEEK48}.json"
+    if not p.exists():
+        pytest.skip(f"няма {p.name}")
+    out = tmp_path_factory.mktemp("opt48")
+    # стара страница от строеж преди поправката: строежът я маха
+    (out / "optika" / WEEK48).mkdir(parents=True)
+    (out / "optika" / WEEK48 / "ul-arch-px_hyg_daily-px_lqd_daily.html").write_text("x", encoding="utf-8")
+    assert bg.build(WEEK48, p, out) == 0
+    return out, json.loads(p.read_text(encoding="utf-8"))
+
+
+def test_w48_streets_of_both_legs_and_g4_green(built48):
+    out, d = built48
+    f = out / "optika" / WEEK48
+    assert (f / "ul-arch-px_hyg_daily.html").exists() and (f / "ul-arch-px_lqd_daily.html").exists()
+    assert not (f / "ul-arch-px_hyg_daily-px_lqd_daily.html").exists()
+    vo._cache.clear()
+    vo._facts.clear()
+    bad, cnt = vo.g4(out, WEEK48, d)
+    assert bad == [], bad[:5]
+    bad1, _ = vo.g1(out, WEEK48, d)
+    assert bad1 == [], bad1[:5]
+
+
+def test_g4_catches_a_glued_dual_source(built48, tmp_path):
+    """Мутацията: улица с двата пътя слепени в един (старият строеж) е „НЕ“, не FileNotFoundError."""
+    out, d = built48
+    import shutil
+    shutil.copytree(out / "staklo", tmp_path / "staklo")
+    shutil.copytree(out / "optika", tmp_path / "optika")
+    p = tmp_path / "optika" / WEEK48 / "ul-arch-px_hyg_daily.html"
+    txt = p.read_text(encoding="utf-8")
+    new = txt.replace("px_hyg_daily\"", "px_hyg_daily\px_lqd_daily\"", 1)
+    assert new != txt
+    p.write_text(new, encoding="utf-8")
+    vo._cache.clear()
+    vo._facts.clear()
+    bad, _ = vo.g4(tmp_path, WEEK48, d)
+    assert any("го няма на диска" in b for b in bad)
+
+
+def test_dual_source_facts_are_both_files():
+    vo._facts.clear()
+    a = vo.src_facts(RATIO["source"].split(" / ")[0])
+    b = vo.src_facts(RATIO["source"].split(" / ")[1])
+    both = vo.src_facts(RATIO["source"])
+    assert a.d3 | b.d3 == both.d3 and a.r[2] | b.r[2] == both.r[2]
+    assert vo.src_facts(r"C:\Projects\price-archive\archive\px_hyg_daily\px_lqd_daily") is None

@@ -241,7 +241,16 @@ _facts: dict[str, tuple] = {}
 def src_facts(src: str) -> tuple:
     if src in _facts:
         return _facts[src]
+    if " / " in src:  # двоен източник (светлините пишат „A / B“): числата и датите на двата
+        parts = [src_facts(x) for x in src.split(" / ")]
+        if any(x is None for x in parts):
+            return None
+        res = Facts.union(parts)
+        _facts[src] = res
+        return res
     p = Path(src)
+    if not p.exists():
+        return None
     if p.is_dir():
         objs = []
         for f in sorted(p.glob("*.jsonl"))[-11:]:
@@ -268,6 +277,15 @@ class Facts:
         self.blob = " ".join(bg.clean(x) for x in strs if not re.fullmatch(r"\d{4}-\d{2}-\d{2}.*", x))
         self.d3 = {(x[8:10], x[5:7], x[:4]) for x in dates}
         self.d2 = {(x[8:10], x[5:7]) for x in dates}
+
+    @classmethod
+    def union(cls, fs: list) -> "Facts":
+        u = cls.__new__(cls)
+        u.r = {k: set().union(*(f.r[k] for f in fs)) for k in range(6)}
+        u.ra = {k: set().union(*(f.ra[k] for f in fs)) for k in range(6)}
+        u.blob = " ".join(f.blob for f in fs)
+        u.d3, u.d2 = set().union(*(f.d3 for f in fs)), set().union(*(f.d2 for f in fs))
+        return u
 
 
 def fast_check(text: str, f: Facts, where: str) -> tuple[list, int]:
@@ -318,7 +336,11 @@ def g4(out: Path, we: str, d: dict, cat: dict | None = None) -> tuple[list, dict
                 bad += b
                 cnt["lights"] += n
             elif zone.startswith("src|"):
-                b, n = fast_check(text, src_facts(zone[4:]), f"{p.name} ({Path(zone[4:]).name})")
+                sf = src_facts(zone[4:])
+                if sf is None:  # уред, чийто файл или папка ги няма: празна улица, не мълчание
+                    bad.append(f"G4 {p.name}: уредът в data-src го няма на диска ({Path(zone[4:]).name})")
+                    continue
+                b, n = fast_check(text, sf, f"{p.name} ({Path(zone[4:]).name})")
                 bad += b
                 cnt["src"] += n
         for u in pg.ureds:

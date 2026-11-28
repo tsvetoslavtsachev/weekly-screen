@@ -137,3 +137,67 @@ def test_zh1_cap_60_numbers_is_a_check(tmp_path, capsys):
     assert vg.verify(week, tmp_path, lights(week)) == 1
     out = capsys.readouterr().out
     assert "без цифрите в имената 61" in out and re.search(r"НЕ: .*61.*60", out), out
+
+
+# ── датата на показания член (ритуалът W48, 28.11.2026) ───────────────────────
+W48 = "2026-11-27"
+
+
+@pytest.fixture(scope="module")
+def built48(tmp_path_factory):
+    out = tmp_path_factory.mktemp("g48")
+    assert bg.build(W48, lights(W48), out) == 0
+    return out
+
+
+def tile_line(out, name):
+    txt = (out / "staklo" / f"{W48}.txt").read_text(encoding="utf-8")
+    return next(x for x in txt.splitlines() if re.match(rf"\s*(\d+\. )?{re.escape(name)}:", x))
+
+
+def test_w48_gold_from_wednesday_carries_its_date(built48):
+    line = tile_line(built48, "Суровините")
+    assert "Злато (LBMA PM) −2,90% (към срядата), дъно за година" in line
+    assert line.endswith("данни към петъка")  # плочката има и членове от петъка
+    page = (built48 / "staklo" / f"{W48}.html").read_text(encoding="utf-8")
+    assert '<span class="mdate">(към срядата)</span>' in page
+
+
+def test_w48_friday_member_has_no_extra_date(built48):
+    assert "(към" not in tile_line(built48, "Кредит и нерви")
+
+
+def test_w48_verify_green(built48):
+    assert vg.verify(W48, built48, lights(W48)) == 0
+
+
+def test_mut_stale_member_without_its_date_is_caught(built48, tmp_path):
+    """Мутацията: стъклото от преди поправката (златото без датата си) не минава."""
+    import shutil
+    shutil.copytree(built48 / "staklo", tmp_path / "staklo")
+    for ext in ("txt", "html"):
+        p = tmp_path / "staklo" / f"{W48}.{ext}"
+        t = p.read_text(encoding="utf-8")
+        new = t.replace(" (към срядата)", "").replace('<span class="mdate">(към срядата)</span> ', "")
+        assert new != t
+        p.write_text(new, encoding="utf-8")
+    d = json.loads(lights(W48).read_text(encoding="utf-8"))
+    bad = vg.member_dates(d, (tmp_path / "staklo" / f"{W48}.html").read_text(encoding="utf-8"),
+                          (tmp_path / "staklo" / f"{W48}.txt").read_text(encoding="utf-8"))
+    assert any("Суровините" in b and "текстът" in b for b in bad)
+    assert any("Суровините" in b and "плочката" in b for b in bad)
+    assert vg.verify(W48, tmp_path, lights(W48)) == 1
+
+
+def test_member_date_rule():
+    t = {"as_of_newest": "2026-11-27"}
+    assert bg.member_date(t, {"as_of": "2026-11-25", "cadence": "daily"}, W48) == "към срядата"
+    assert bg.member_date(t, {"as_of": "2026-11-13", "cadence": "daily"}, W48) == "към 13.11"
+    assert bg.member_date(t, {"as_of": "2026-11-27", "cadence": "daily"}, W48) == ""
+    assert bg.member_date(t, {"as_of": "2026-10-01", "cadence": "snapshot"}, W48) == ""  # лещата: периодът
+    assert bg.member_date({"as_of_newest": None}, {"as_of": "2026-11-25", "cadence": "daily"}, W48) == ""
+
+
+def test_w48_lenses_keep_no_member_date(built48):
+    for name in ("Китай", "Япония", "Еврозоната"):
+        assert "(към" not in tile_line(built48, name), name

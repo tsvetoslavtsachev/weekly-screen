@@ -291,6 +291,9 @@ def street_of(spec) -> dict:
 
 def member_specs(tile_id: int, m: dict) -> list:
     s, src = m.get("series", ""), m.get("source", "")
+    if s.startswith("px_") and "/" in s:
+        # отношение на две серии (HYG към LQD, ПРОЛЕТР5): по улица за всяка, без деление тук
+        return [("arch", x) for x in s.split("/")]
     if s.startswith("px_"):
         return [("arch", s)]
     if "canonical" in src:
@@ -744,6 +747,9 @@ def build(week_end: str, d: dict, out: Path, cat: dict | None = None) -> dict:
     (out / "optika" / "optika.css").write_text(bg.CSS + CSS_EXTRA, encoding="utf-8")
     for name, txt in pages.items():
         (folder / name).write_text(txt, encoding="utf-8")
+    for old in folder.glob("*.html"):  # папката на седмицата е само от строежа: страница от стар строеж не остава
+        if old.name not in pages:
+            old.unlink()
     return pages
 
 
