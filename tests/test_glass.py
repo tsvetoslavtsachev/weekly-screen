@@ -120,23 +120,36 @@ def test_u8_stale_door_is_marked_like_optics(tmp_path, monkeypatch):
     assert 'class="door-zastoyal"' not in page
 
 
-def test_zh1_cap_60_numbers_is_a_check(tmp_path, capsys):
-    """ИЛЮ7п, Ж1: таванът от 60 числа на първата страница (Ц., 22.11.2026) е проверка, не броене.
-    Мутация: повтаряме едно вярно число от файла в зоната на светлините, докато станат 61."""
-    week = "2026-11-20"
+def _pad_to(week, tmp_path, capsys, target):
+    """Повтаряме едно вярно число от файла в зоната на светлините, докато станат target."""
     bg.build(week, lights(week), tmp_path)
     assert vg.verify(week, tmp_path, lights(week)) == 0
     n = int(re.search(r"без цифрите в имената (\d+)", capsys.readouterr().out).group(1))
-    assert n <= 60
+    assert n < target
     p = tmp_path / "staklo" / f"{week}.html"
     s = p.read_text(encoding="utf-8")
-    extra = " −8,56%" * (61 - n)
-    s2, k = re.subn(r"−8,56%", "−8,56%" + extra, s, count=1)
+    s2, k = re.subn(r"−8,56%", "−8,56%" + " −8,56%" * (target - n), s, count=1)
     assert k == 1
     p.write_text(s2, encoding="utf-8")
+
+
+def test_zh1_cap_is_a_check(tmp_path, capsys):
+    """ИЛЮ7п, Ж1: таванът на първата страница е проверка, не броене. Мутация: едно число над тавана."""
+    week = "2026-11-20"
+    _pad_to(week, tmp_path, capsys, vg.MAX_NUMBERS + 1)
     assert vg.verify(week, tmp_path, lights(week)) == 1
     out = capsys.readouterr().out
-    assert "без цифрите в имената 61" in out and re.search(r"НЕ: .*61.*60", out), out
+    m = vg.MAX_NUMBERS
+    assert f"без цифрите в имената {m + 1}" in out and re.search(rf"НЕ: .*{m + 1}.*{m}", out), out
+
+
+def test_proletr15_cap_70_lets_61_through(tmp_path, capsys):
+    """ПРОЛЕТР15 (Ц., 01.12.2026): таванът е 70, буфер; 61 числа (стъклото на 27.11.2026) минават."""
+    assert vg.MAX_NUMBERS == 70
+    week = "2026-11-20"
+    _pad_to(week, tmp_path, capsys, 61)
+    assert vg.verify(week, tmp_path, lights(week)) == 0
+    assert "без цифрите в имената 61" in capsys.readouterr().out
 
 
 # ── датата на показания член (ритуалът W48, 28.11.2026) ───────────────────────
