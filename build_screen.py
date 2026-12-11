@@ -97,13 +97,28 @@ VERDICT_BG = {"confirm":("ПОТВЪРЖДАВА","up"),"contradict-watch":("В�
               "contradict":("ПРОТИВОРЕЧИ","dn"),"no-trend":("БЕЗ ТРЕНД","muted")}
 
 # ------------------------------------------------------------------ данни --
+DATA_CORE = Path(r"C:\Projects\data-core")
+
+def _archive():
+    """Четецът на архива (datacore.archive): една дата веднъж, последният recorded_on."""
+    import sys as _sys
+    if str(DATA_CORE) not in _sys.path:
+        _sys.path.insert(0, str(DATA_CORE))
+    from datacore import archive
+    return archive
+
+_ROWS = {}
+
 def load_rows(t):
-    d = ARCHIVE / f"px_{t.lower()}_daily"; rows = []
-    for y in ("2025","2026"):
-        f = d / f"{y}.jsonl"
-        if f.exists():
-            rows += [json.loads(l) for l in f.read_text(encoding="utf-8").splitlines() if l.strip()]
-    rows.sort(key=lambda r: r["as_of"]); return rows
+    """Дневните редове от 2025 нататък, ПРЕЗ archive.read (ДАННИ1, 11.12.2026).
+    Архивът пази всяка поправка като нов ред с нов recorded_on; четенето ред по ред
+    броеше версиите като отделни дни („21 дни назад“, връх/дъно, седмичният z
+    взимаше по-старата версия). Ц.: „действаме по препоръките ти“."""
+    sid = f"px_{t.lower()}_daily"
+    if sid not in _ROWS:
+        rows = _archive().read(sid, root=str(ARCHIVE.parent))
+        _ROWS[sid] = [r for r in rows if r["as_of"] >= "2025-01-01"]
+    return list(_ROWS[sid])
 
 def pct(a,b): return (a/b-1.0)*100.0
 
