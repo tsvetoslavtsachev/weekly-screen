@@ -217,7 +217,12 @@ def hist_arch(sid):
     return folder, pts
 
 
+EU5 = ("de", "fr", "it", "es", "uk")  # ПРОЛЕТР4С2П1: петте европейски, една папка на страна в eu5-macro-dashboard
+
+
 def _sdata_path(region):
+    if region in EU5:
+        return oc.P / f"macro/eu5-macro-dashboard/output/api/{region}/series_data.json"
     return oc.P / f"macro/{region}-macro-dashboard/output/api/series_data.json"
 
 
@@ -576,6 +581,8 @@ def country(ctx: Ctx, t: dict, m: dict) -> str:
         sec_html = yen_html(m)
     elif m.get("series") == "vrm_overlay.regime":
         sec_html = regime_html(ctx)
+    elif tid == 14 and m.get("country") in EU5:
+        sec_html = europe_html(ctx, m)
     if streets:
         out.append('<div class="lbl">Улицата (ход 3)</div><div class="lnk">' + "".join(streets) + "</div>")
     out.append(sec_html)
@@ -586,6 +593,34 @@ def country(ctx: Ctx, t: dict, m: dict) -> str:
 REGION = {8: "us", 9: "eu", 10: "china"}
 JP_HEAD = {"inflation": "Инфлация", "growth": "Растеж", "labor": "Пазар на труда", "credit": "Кредит и финанси",
            "external": "Външен сектор", "property": "Имоти"}
+
+
+def europe_html(ctx: Ctx, m: dict) -> str:
+    """Страната в плочка 14 (ПРОЛЕТР4С2П1): лещите ѝ и сериите под лупата, всяка с улица (ход 3)."""
+    lrows = []
+    for x in m.get("lenses") or []:
+        zo = x.get("z_own")
+        lrows.append(f'<tr class="s-{x.get("state", "sivo")}"><td>{e(bg.member_name(x.get("name", "")))}</td>'
+                     f'<td class="n">{e(fmt(x["value"])) if isinstance(x.get("value"), (int, float)) else ""}</td>'
+                     f'<td class="n">{"z " + e(bg.num(zo, 2, True)) if isinstance(zo, (int, float)) else ""}</td>'
+                     f'<td class="n">{e(bg.STATE_BG.get(x.get("state"), ""))}</td></tr>')
+    rows = []
+    for s in (m.get("lupa") or {}).get("series", []):
+        slug = ctx.street(("sdata", m["country"], s["series"]), s.get("name") or s["series"])
+        zo = s.get("z_own")
+        nm = e(bg.clean(s.get("name") or s["series"]))
+        link = f'<a href="{slug}" data-hop="3">{nm}</a>' if slug else nm
+        rows.append(f'<tr class="s-{s.get("state", "sivo")}"><td>{link}</td>'
+                    f'<td class="n">{e(fmt(s["value"])) if isinstance(s.get("value"), (int, float)) else ""}</td>'
+                    f'<td class="n">{"z " + e(bg.num(zo, 2, True)) if isinstance(zo, (int, float)) else ""}</td>'
+                    f'<td class="n">{e(bg.STATE_BG.get(s.get("state"), ""))}</td>'
+                    f'<td class="n">{e(bg.ddmm(s.get("as_of"), True))}</td></tr>')
+    return ('<div class="lbl">Областите на страната (оценка от 100 и колко далеч е от нормалното)</div>'
+            '<div data-zone="lights"><table class="mem"><tr><th>област</th><th>оценка</th><th>спрямо нормалното</th>'
+            "<th>състояние</th></tr>" + "".join(lrows) + "</table></div>"
+            '<div class="lbl">Сериите под лупата (ход 3: щракни серията)</div>'
+            '<div data-zone="lights"><table class="mem"><tr><th>серия</th><th>ниво</th><th>спрямо нормалното</th>'
+            "<th>състояние</th><th>към</th></tr>" + "".join(rows) + "</table></div>")
 
 
 def lens_html(ctx: Ctx, t: dict, m: dict) -> str:

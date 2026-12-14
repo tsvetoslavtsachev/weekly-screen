@@ -136,6 +136,33 @@ U: dict[str, dict] = {
                 "date": ("mtime", P / "macro/jp-macro-dashboard/output/index.html"),
                 "data": ("json", P / "macro/jp-macro-dashboard/output/api/macro_state.json", ["as_of_date"]),
                 "tol": 10, "tol_src": "като другите табла, 7/10"},
+    # ПРОЛЕТР4С2П1 (14.12.2026): плочка 14 „Голямата Европа“. Таблото на петте няма страница (изнася
+    # файлове); лицата им са досиетата, които се пускат локално (vite). Испания досие няма.
+    "eu5_dash": {"name": "Таблото на петте големи европейски (страница няма; статусът по страни)", "kind": "cmd",
+                 "cmd": "python run.py --all --status", "cwd": P / "macro/eu5-macro-dashboard",
+                 "script": P / "macro/eu5-macro-dashboard/run.py",
+                 "date": ("json", P / "macro/eu5-macro-dashboard/output/api/de/macro_state.json", ["as_of_date"]),
+                 "tol": 10, "tol_src": "като другите табла, 7/10; съботният ход weekly_update.yml"},
+    "de_dos": {"name": "Досието на Германия (индустрията)", "kind": "cmd",
+               "cmd": "pnpm dev", "cwd": P / "macro/germany-industrial-dossier",
+               "script": P / "macro/germany-industrial-dossier/package.json",
+               "date": ("git", P / "macro/germany-industrial-dossier", "client/public/data/canon.json"),
+               "tol": 10, "tol_src": "съботното теглене (saturday-ingest.yml), седмично; като таблата 7/10"},
+    "fr_dos": {"name": "Досието на Франция (бюджетът)", "kind": "cmd",
+               "cmd": "pnpm dev", "cwd": P / "macro/france-fiscal-dossier",
+               "script": P / "macro/france-fiscal-dossier/package.json",
+               "date": ("git", P / "macro/france-fiscal-dossier", "client/public/data/canon.json"),
+               "tol": 10, "tol_src": "съботното теглене (saturday-ingest.yml), седмично; като таблата 7/10"},
+    "it_dos": {"name": "Досието на Италия (дългът)", "kind": "cmd",
+               "cmd": "pnpm dev", "cwd": P / "macro/italy-debt-dossier",
+               "script": P / "macro/italy-debt-dossier/package.json",
+               "date": ("git", P / "macro/italy-debt-dossier", "client/public/data/canon.json"),
+               "tol": 10, "tol_src": "съботното теглене (saturday-ingest.yml), седмично; като таблата 7/10"},
+    "uk_dos": {"name": "Досието на Великобритания", "kind": "cmd",
+               "cmd": "pnpm dev", "cwd": P / "macro/uk-macro-dashboard",
+               "script": P / "macro/uk-macro-dashboard/package.json",
+               "date": ("git", P / "macro/uk-macro-dashboard", "client/public/data/canon.json"),
+               "tol": 10, "tol_src": "съботното теглене (saturday-ingest.yml), седмично; като таблата 7/10"},
     # ── моделът и машинното отделение ──
     "vrm_page": {"name": "Страницата на модела (vrm.html)", "kind": "page",
                  "open": WS / "vrm.html", "date": ("git", WS, "vrm.html"),
@@ -205,7 +232,12 @@ TILES: dict[int, dict] = {
     11: {"first": ["jp_dash"], "radar": []},
     12: {"first": ["kompas", "m_path"], "radar": []},
     13: {"first": ["vrm_page"], "radar": ["e2", "pulse", "desk"]},
+    # ПРОЛЕТР4С2П1 (Ц., 14.12.2026: „Да, оправи я“): първата врата са досиетата на четирите страни
+    14: {"first": ["de_dos", "fr_dos", "it_dos", "uk_dos"], "radar": ["eu5_dash"]},
 }
+# Страната в плочка 14 -> уредите зад нея (Испания досие няма: само таблото)
+EUROPE_DOORS = {"de": ["de_dos", "eu5_dash"], "fr": ["fr_dos", "eu5_dash"], "it": ["it_dos", "eu5_dash"],
+                "es": ["eu5_dash"], "uk": ["uk_dos", "eu5_dash"]}
 # Общото за всяка плочка: радарът и инфрачервеното се викат от едно място (брифът, т. 5)
 COMMON_RADAR = ["news", "fragility"]
 
@@ -251,4 +283,6 @@ def member_instruments(tile_id: int, m: dict) -> list[str]:
         return {"FED_FUNDS": ["us_dash"], "ECB_DFR": ["eu_dash"], "CN_LPR_1Y": ["cn_dash"]}.get(s, ["jp_dash"])
     if tile_id == 13:
         return ["vrm_page", "e2"]
+    if tile_id == 14:
+        return EUROPE_DOORS.get(m.get("country"), ["eu5_dash"])
     return []
