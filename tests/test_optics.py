@@ -36,10 +36,24 @@ def test_every_tile_has_a_door_on_the_glass(built):
     assert sorted(map(int, doors)) == [t["id"] for t in d["tiles"]]
 
 
-def test_g1_every_member_reaches_a_street_in_three(built):
-    out, d = built
+@pytest.fixture(scope="module")
+def latest(tmp_path_factory):
+    """Последната седмица в светлините. Улиците водят до живите табла, а те махат и сменят серии:
+    трите серии за труда на Китай от 20.11 ги няма в таблото от 01.12.2026, затова старата седмица
+    не е мерило дали днешната оптика е цяла."""
+    p = max(bg.LIGHTS_DIR.glob("ilu_lights_20??-??-??.json"), default=None)
+    if p is None:
+        pytest.skip("няма файл със светлините")
+    week = p.stem[-10:]
+    out = tmp_path_factory.mktemp("opt_latest")
+    assert bg.build(week, p, out) == 0
+    return out, week, json.loads(p.read_text(encoding="utf-8"))
+
+
+def test_g1_every_member_reaches_a_street_in_three(latest):
+    out, week, d = latest
     vo._cache.clear()
-    bad, rows = vo.g1(out, WEEK, d)
+    bad, rows = vo.g1(out, week, d)
     assert bad == []
     assert all(r[3] is not None and r[3] <= 3 for r in rows if isinstance(r[0], int))
 
